@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thực Nghiệm EMOA - Trích Xuất Tham Số Pin Mặt Trời</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans">
+    <div class="max-w-7xl mx-auto p-6">
+        <!-- Header -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+                <span class="text-xs font-semibold uppercase tracking-wider text-blue-600 bg-blue-50 px-2.5 py-1 rounded">Python Flask Backend • R.T.C France (SDM)</span>
+                <h1 class="text-2xl font-bold text-slate-900 mt-2">Thực Nghiệm Thuật Toán EMOA Trích Xuất Tham Số Pin Mặt Trời</h1>
+                <p class="text-sm text-slate-500 mt-1">Chạy trực tiếp lõi tính toán từ <code class="bg-slate-100 px-1 rounded">solar_model.py</code>, <code class="bg-slate-100 px-1 rounded">moa_base.py</code> và <code class="bg-slate-100 px-1 rounded">emoa.py</code></p>
+            </div>
+            <div id="statusBadge" class="text-sm font-medium px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+                Sẵn sàng chạy Python
+            </div>
+        </div>
+
+        <!-- Bảng điều khiển tham số -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Số lần chạy độc lập (N_RUNS)</label>
+                    <input type="number" id="nRuns" value="5" min="1" max="30" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Kích thước quần thể (POP_SIZE)</label>
+                    <input type="number" id="popSize" value="40" min="10" max="100" step="2" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Số vòng lặp (MAX_ITER)</label>
+                    <input type="number" id="maxIter" value="300" min="50" max="1000" step="50" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <button id="runBtn" onclick="runExperiment()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded-lg shadow-sm transition flex items-center justify-center gap-2">
+                        <span>▶ Chạy Thuật Toán Python</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Khu vực hiển thị kết quả (ẩn khi chưa chạy) -->
+        <div id="resultsSection" class="hidden space-y-6">
+            <!-- Thẻ tóm tắt -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="text-xs text-slate-500 uppercase font-semibold">RMSE Tốt Nhất (EMOA)</div>
+                    <div id="cardBestEmoa" class="text-xl font-bold text-blue-600 mt-1">-</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="text-xs text-slate-500 uppercase font-semibold">RMSE Tốt Nhất (MOA Gốc)</div>
+                    <div id="cardBestMoa" class="text-xl font-bold text-rose-600 mt-1">-</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="text-xs text-slate-500 uppercase font-semibold">Kiểm Định Wilcoxon (p-value)</div>
+                    <div id="cardWilcoxon" class="text-xl font-bold text-slate-800 mt-1">-</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="text-xs text-slate-500 uppercase font-semibold">Thời Gian Thực Thi Python</div>
+                    <div id="cardElapsed" class="text-xl font-bold text-emerald-600 mt-1">-</div>
+                </div>
+            </div>
+
+            <!-- Biểu đồ Hội tụ & Đặc tuyến I-V -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                    <h2 class="font-bold text-slate-800 mb-3">1. Đồ Thị Hội Tụ Trung Bình (Log RMSE)</h2>
+                    <canvas id="convergenceChart" height="220"></canvas>
+                </div>
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                    <h2 class="font-bold text-slate-800 mb-3">2. Đặc Tuyến Dòng Điện - Điện Áp (I-V)</h2>
+                    <canvas id="ivChart" height="220"></canvas>
+                </div>
+            </div>
+
+            <!-- Bảng số liệu chi tiết -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Bảng thống kê RMSE -->
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                    <h2 class="font-bold text-slate-800 mb-3">3. Thống Kê Sai Số RMSE & Số Lần Đánh Giá (NFE)</h2>
+                    <table class="w-full text-sm text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200 text-slate-500">
+                                <th class="py-2">Chỉ số</th>
+                                <th class="py-2">MOA (Gốc)</th>
+                                <th class="py-2 text-blue-600">EMOA (Cải tiến)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="statsTableBody" class="divide-y divide-slate-100 font-mono"></tbody>
+                    </table>
+                </div>
+
+                <!-- Bảng 5 tham số pin mặt trời -->
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                    <h2 class="font-bold text-slate-800 mb-3">4. Bộ 5 Tham Số Mô Hình Pin Mặt Trời Tối Ưu</h2>
+                    <table class="w-full text-sm text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200 text-slate-500">
+                                <th class="py-2">Tham số</th>
+                                <th class="py-2">MOA (Gốc)</th>
+                                <th class="py-2 text-blue-600">EMOA (Cải tiến)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="paramsTableBody" class="divide-y divide-slate-100 font-mono"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let convChartInstance = null;
+        let ivChartInstance = null;
+
+        async function runExperiment() {
+            const btn = document.getElementById("runBtn");
+            const badge = document.getElementById("statusBadge");
+            const nRuns = document.getElementById("nRuns").value;
+            const popSize = document.getElementById("popSize").value;
+            const maxIter = document.getElementById("maxIter").value;
+
+            btn.disabled = true;
+            btn.classList.add("opacity-60", "cursor-not-allowed");
+            btn.innerHTML = "<span>⏳ Python đang tính toán...</span>";
+            badge.className = "text-sm font-medium px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200";
+            badge.innerText = "Đang chạy EMOA & MOA trên Python...";
+
+            try {
+                const res = await fetch("/api/run-experiment", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ n_runs: nRuns, pop_size: popSize, max_iter: maxIter })
+                });
+                const data = await res.json();
+                renderResults(data);
+
+                badge.className = "text-sm font-medium px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200";
+                badge.innerText = `Hoàn thành (${data.elapsed}s)`;
+            } catch (err) {
+                alert("Lỗi khi gọi server Flask: " + err);
+                badge.className = "text-sm font-medium px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200";
+                badge.innerText = "Lỗi thực thi";
+            } finally {
+                btn.disabled = false;
+                btn.classList.remove("opacity-60", "cursor-not-allowed");
+                btn.innerHTML = "<span>▶ Chạy Thuật Toán Python</span>";
+            }
+        }
+
+        function renderResults(data) {
+            document.getElementById("resultsSection").classList.remove("hidden");
+
+            // Cập nhật 4 thẻ tóm tắt
+            document.getElementById("cardBestEmoa").innerText = data.stats.emoa.min.toExponential(4);
+            document.getElementById("cardBestMoa").innerText = data.stats.moa.min.toExponential(4);
+            document.getElementById("cardElapsed").innerText = data.elapsed + " giây";
+
+            if (data.wilcoxon_p !== null) {
+                const sigText = data.wilcoxon_p < 0.05 ? " (p < 0.05: Có ý nghĩa)" : " (p ≥ 0.05)";
+                document.getElementById("cardWilcoxon").innerText = data.wilcoxon_p.toExponential(3) + sigText;
+            } else {
+                document.getElementById("cardWilcoxon").innerText = "Cần ≥ 5 lần chạy";
+            }
+
+            // Bảng thống kê RMSE
+            const m = data.stats.moa;
+            const e = data.stats.emoa;
+            document.getElementById("statsTableBody").innerHTML = `
+                <tr><td class="py-2 font-sans font-medium">Min (Tốt nhất)</td><td>${m.min.toExponential(6)}</td><td class="text-blue-600 font-bold">${e.min.toExponential(6)}</td></tr>
+                <tr><td class="py-2 font-sans font-medium">Mean (Trung bình)</td><td>${m.mean.toExponential(6)}</td><td class="text-blue-600 font-bold">${e.mean.toExponential(6)}</td></tr>
+                <tr><td class="py-2 font-sans font-medium">Max (Tệ nhất)</td><td>${m.max.toExponential(6)}</td><td class="text-blue-600">${e.max.toExponential(6)}</td></tr>
+                <tr><td class="py-2 font-sans font-medium">Std (Độ lệch chuẩn)</td><td>${m.std.toExponential(6)}</td><td class="text-blue-600">${e.std.toExponential(6)}</td></tr>
+                <tr><td class="py-2 font-sans font-medium">NFE Trung bình</td><td>${m.avg_nfe}</td><td class="text-blue-600">${e.avg_nfe}</td></tr>
+            `;
+
+            // Bảng 5 tham số
+            let paramsHtml = "";
+            data.param_names.forEach((name, idx) => {
+                paramsHtml += `
+                    <tr>
+                        <td class="py-2 font-sans font-medium">${name}</td>
+                        <td>${data.best_params.moa[idx].toExponential(5)}</td>
+                        <td class="text-blue-600 font-bold">${data.best_params.emoa[idx].toExponential(5)}</td>
+                    </tr>
+                `;
+            });
+            document.getElementById("paramsTableBody").innerHTML = paramsHtml;
+
+            // Vẽ biểu đồ hội tụ (Log scale)
+            if (convChartInstance) convChartInstance.destroy();
+            convChartInstance = new Chart(document.getElementById("convergenceChart"), {
+                type: "line",
+                data: {
+                    labels: data.curves.iterations,
+                    datasets: [
+                        {
+                            label: "MOA (Gốc)",
+                            data: data.curves.moa_mean,
+                            borderColor: "#e11d48",
+                            borderDash: [5, 5],
+                            borderWidth: 2,
+                            pointRadius: 0
+                        },
+                        {
+                            label: "EMOA (Cải tiến - EOBL + g tuyến tính)",
+                            data: data.curves.emoa_mean,
+                            borderColor: "#2563eb",
+                            borderWidth: 2.5,
+                            pointRadius: 0
+                        }
+                    ]
+                },
+                options: {
+                    scales: {
+                        x: { title: { display: true, text: "Vòng lặp (Iteration)" } },
+                        y: { type: "logarithmic", title: { display: true, text: "RMSE (Thang Log)" } }
+                    }
+                }
+            });
+
+            // Vẽ biểu đồ I-V
+            if (ivChartInstance) ivChartInstance.destroy();
+            const measuredPoints = data.iv_pv.v_measured.map((v, i) => ({ x: v, y: data.iv_pv.i_measured[i] }));
+            const simPoints = data.iv_pv.v_smooth.map((v, i) => ({ x: v, y: data.iv_pv.i_sim[i] }));
+
+            ivChartInstance = new Chart(document.getElementById("ivChart"), {
+                type: "scatter",
+                data: {
+                    datasets: [
+                        {
+                            label: "Dữ liệu đo thực tế (R.T.C France)",
+                            data: measuredPoints,
+                            backgroundColor: "#e11d48",
+                            pointRadius: 4
+                        },
+                        {
+                            label: "Đường cong mô phỏng EMOA",
+                            data: simPoints,
+                            type: "line",
+                            borderColor: "#2563eb",
+                            borderWidth: 2,
+                            pointRadius: 0
+                        }
+                    ]
+                },
+                options: {
+                    scales: {
+                        x: { type: "linear", title: { display: true, text: "Điện áp V (V)" } },
+                        y: { title: { display: true, text: "Dòng điện I (A)" } }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
