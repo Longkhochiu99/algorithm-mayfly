@@ -1,101 +1,99 @@
-#  Trích xuất Tham số Mô hình Pin Mặt trời bằng Thuật toán EMOA
+# Trích xuất Tham số Mô hình Pin Mặt trời bằng Thuật toán EMOA
 
-[![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/)
-[![NumPy](https://img.shields.io/badge/NumPy-1.24%2B-013243.svg)](https://numpy.org/)
-[![SciPy](https://img.shields.io/badge/SciPy-1.10%2B-8CAAE6.svg)](https://scipy.org/)
-[![Matplotlib](https://img.shields.io/badge/Matplotlib-3.7%2B-11557c.svg)](https://matplotlib.org/)
-
-Dự án mô phỏng và thực nghiệm thuật toán **Enhanced Mayfly Optimization Algorithm (EMOA)** — kết hợp cơ chế **Học đối lập ưu tú (Elite Opposition-Based Learning - EOBL)** và **Hệ số hấp dẫn giảm tuyến tính** — nhằm giải quyết bài toán nhận dạng 5 tham số phi tuyến của mô hình pin mặt trời một diode (**Single Diode Model - SDM**).
+Dự án mô phỏng và đánh giá thực nghiệm thuật toán tối ưu hóa **Enhanced Mayfly Optimization Algorithm (EMOA)** cho bài toán nhận dạng tham số của mô hình pin mặt trời một diode (**Single Diode Model - SDM**). Hệ thống chạy đối chứng trực tiếp giữa thuật toán Mayfly cơ bản (**MOA**) và phiên bản cải tiến (**EMOA**) trên bộ dữ liệu thực nghiệm chuẩn thương mại **R.T.C France** thông qua nền tảng **Python Flask** và giao diện web trực quan.
 
 ---
 
-##  Mục lục
-- [1. Tổng quan nghiên cứu](#-1-tổng-quan-nghiên-cứu)
-- [2. Cấu trúc thư mục dự án](#-2-cấu-trúc-thư-mục-dự-án)
-- [3. Yêu cầu hệ thống & Cài đặt](#-3-yêu-cầu-hệ-thống--cài-đặt)
-- [4. Hướng dẫn chạy thực nghiệm](#-4-hướng-dẫn-chạy-thực-nghiệm)
-- [5. Kết quả đầu ra & Đánh giá](#-5-kết-quả-đầu-ra--đánh-giá)
-- [6. Tài liệu tham khảo](#-6-tài-liệu-tham-khảo)
+## 1. Cơ sở Bài toán và Thuật toán
 
----
+### 1.1. Mô hình toán học Pin mặt trời (SDM)
+Đặc tuyến dòng điện - điện áp ($I\text{-}V$) của tế bào quang điện được biểu diễn qua phương trình phi tuyến gồm 5 tham số cần xác định $X = [I_{ph}, I_{sd}, R_s, R_{sh}, n]$:
 
-##  1. Tổng quan nghiên cứu
+$$I = I_{ph} - I_{sd} \left[ \exp\left(\frac{V + I \cdot R_s}{n \cdot V_T}\right) - 1 \right] - \frac{V + I \cdot R_s}{R_{sh}}$$
 
-Việc xác định chính xác các tham số nội tại của tế bào quang điện từ dữ liệu đo thực tế dòng điện - điện áp ($I\text{-}V$) là bài toán tối ưu hóa đa cực trị, có tính phi tuyến cao. Dự án này triển khai đối chứng giữa thuật toán **Mayfly cơ bản (MOA)** và phiên bản cải tiến **EMOA** trên bộ dữ liệu chuẩn thương mại **R.T.C France** (gồm 26 cặp điểm đo thực nghiệm ở điều kiện $33^\circ\text{C}$, $1000\text{ W/m}^2$).
+Trong đó:
+* $I_{ph}$: Dòng quang điện (A).
+* $I_{sd}$: Dòng bão hòa ngược của diode (A).
+* $R_s, R_{sh}$: Điện trở nối tiếp và điện trở song song ($\Omega$).
+* $n$: Hệ số lý tưởng của diode.
+* $V_T = \frac{k \cdot T}{q}$: Điện áp nhiệt (V), tính tại nhiệt độ thực nghiệm $T = 33^\circ\text{C}$ ($306.15\text{ K}$).
 
-### Các cải tiến chính trong EMOA:
-1. **Hệ số hấp dẫn giảm tuyến tính ($g$):** Điều chỉnh cân bằng động giữa giai đoạn thăm dò toàn cục (đầu quá trình lặp) và khai thác tinh chỉnh cục bộ (cuối quá trình lặp):
+Chất lượng của mỗi vector nghiệm $X$ được đánh giá bằng hàm sai số toàn phương trung bình (**RMSE**) trên $N = 26$ cặp điểm đo thực nghiệm $(V_i, I_i)$:
+
+$$\text{RMSE}(X) = \sqrt{\frac{1}{N} \sum_{i=1}^{N} \left( I_{ph} - I_{sd} \left[ \exp\left(\frac{V_i + I_i \cdot R_s}{n \cdot V_T}\right) - 1 \right] - \frac{V_i + I_i \cdot R_s}{R_{sh}} - I_i \right)^2}$$
+
+### 1.2. Nguyên lý và Hai cải tiến của EMOA
+Thuật toán **MOA** mô phỏng hành vi bay, thu hút và giao phối của quần thể phù du (chia đều thành nhóm đực và nhóm cái). Để khắc phục hiện tượng hội tụ sớm và dao động quanh cực trị của MOA gốc, thuật toán **EMOA** tích hợp hai cơ chế cải tiến:
+
+1. **Hệ số hấp dẫn giảm tuyến tính ($g$):**
+   Thay vì giữ cố định hệ số quán tính/hấp dẫn ($g = 0.8$), EMOA điều chỉnh giảm tuyến tính theo tiến trình vòng lặp $t$:
    $$g(t) = g_{\max} - \frac{g_{\max} - g_{\min}}{T_{\max}} \cdot t$$
-2. **Học đối lập ưu tú (EOBL):** Trích xuất biên động $[da, db]$ từ nhóm cá thể tốt nhất để sinh nghiệm đối lập $\tilde{X} = k(da + db) - X$, giúp mở rộng không gian khảo sát và hạn chế hội tụ sớm.
-3. **Hàm mục tiêu (RMSE):** Đánh giá độ sai lệch giữa dòng điện mô phỏng và dòng điện đo thực tế:
-   $$\text{RMSE}(X) = \sqrt{\frac{1}{N} \sum_{i=1}^{N} f_i(V_i, I_i, X)^2}$$
-   Trong đó vector nghiệm $X = [I_{ph}, I_{sd}, R_s, R_{sh}, n]$ đại diện cho 5 tham số vật lý của mô hình SDM.
+   *Giai đoạn đầu* ($g$ lớn, mặc định $0.85$): Tăng cường khả năng thăm dò toàn cục trên toàn không gian tìm kiếm.
+   *Giai đoạn sau* ($g$ giảm về $0.20$): Giảm biên độ vận tốc để tinh chỉnh cục bộ quanh vùng nghiệm tối ưu.
+
+2. **Học đối lập ưu tú (Elite Opposition-Based Learning - EOBL):**
+   Tại bước khởi tạo và sau mỗi vòng lặp, thuật toán trích xuất nhóm cá thể tốt nhất (nhóm ưu tú) để xác định biên động $[da_j, db_j]$ trên từng chiều tham số $j$, sau đó sinh nghiệm đối lập:
+   $$\tilde{X}_{i,j} = k \cdot (da_j + db_j) - X_{i,j} \quad (k \in [0, 1])$$
+   Nếu nghiệm đối lập $\tilde{X}_i$ cho giá trị RMSE nhỏ hơn nghiệm hiện tại $X_i$, hệ thống thực hiện thay thế tham lam. Cơ chế này giúp mở rộng không gian khảo sát và tăng tốc độ hội tụ.
 
 ---
 
-##  2. Cấu trúc thư mục dự án
+## 2. Cấu trúc Dự án
 
 ```text
 EMOA_Solar_Project/
-├── solar_model.py        # Dữ liệu đo I-V thực tế (R.T.C France), hàm tính RMSE & giải hàm Lambert W
+├── solar_model.py        # Dữ liệu đo I-V (R.T.C France), hàm tính RMSE và giải dòng điện bằng hàm Lambert W
 ├── moa_base.py           # Cài đặt thuật toán Mayfly cơ bản (MOA) làm chuẩn đối chứng
-├── emoa.py               # Cài đặt thuật toán EMOA cải tiến (tích hợp EOBL & hệ số g tuyến tính)
-├── main_experiment.py    # Kịch bản thực nghiệm đa lần chạy, kiểm định Wilcoxon & xuất biểu đồ
-└── README.md             # Tài liệu hướng dẫn sử dụng dự án
+├── emoa.py               # Cài đặt thuật toán EMOA cải tiến (EOBL + hệ số g giảm tuyến tính)
+├── app.py                # Máy chủ Backend Python Flask cung cấp API chạy thực nghiệm
+├── main_experiment.py    # Kịch bản chạy độc lập qua Terminal và xuất biểu đồ độ phân giải cao (PNG)
+├── templates/
+│   └── index.html        # Giao diện Web hiển thị kết quả thống kê và biểu đồ trực quan
+└── README.md             # Tài liệu hướng dẫn dự án
 ```
 
 ---
 
-##  3. Yêu cầu hệ thống & Cài đặt
+## 3. Yêu cầu Môi trường và Cài đặt
 
-### Yêu cầu môi trường
-* **Ngôn ngữ:** Python 3.8 trở lên.
-* **Thư viện phụ thuộc:** `numpy`, `scipy`, `matplotlib`.
+* **Phiên bản Python:** Python 3.8 trở lên.
+* **Thư viện sử dụng:** `flask`, `numpy`, `scipy`, `matplotlib`.
 
-### Các bước cài đặt
-1. Mở **Terminal** (hoặc Command Prompt / PowerShell) và di chuyển vào thư mục chứa mã nguồn:
-   ```bash
-   cd EMOA_Solar_Project
-   ```
-2. Cài đặt toàn bộ các thư viện toán học và trực quan hóa cần thiết:
-   ```bash
-   pip install numpy scipy matplotlib
-   ```
+Mở Terminal (hoặc Command Prompt / PowerShell) tại thư mục gốc `EMOA_Solar_Project` và cài đặt các thư viện cần thiết:
+
+```bash
+pip install flask numpy scipy matplotlib
+```
 
 ---
 
-##  4. Hướng dẫn chạy thực nghiệm
+## 4. Hướng dẫn Chạy Chương trình
 
-Khởi chạy kịch bản thực nghiệm chính bằng lệnh:
+### Phương án 1: Chạy qua Giao diện Web (Python Flask)
+1. Khởi động máy chủ Flask:
+   ```bash
+   python app.py
+   ```
+2. Mở trình duyệt web và truy cập địa chỉ:
+   ```text
+   http://127.0.0.1:5000
+   ```
+3. Thiết lập các tham số đầu vào trên giao diện:
+   * **Số lần chạy độc lập (`N_RUNS`):** Số lần lặp lại thí nghiệm với các hạt giống ngẫu nhiên (`seed`) khác nhau để đánh giá độ ổn định (khuyến nghị `5` lần khi chạy thử và `15`–`30` lần khi lấy số liệu báo cáo).
+   * **Kích thước quần thể (`POP_SIZE`):** Tổng số cá thể phù du (mặc định `40`).
+   * **Số vòng lặp (`MAX_ITER`):** Số thế hệ tiến hóa tối đa (mặc định `300`–`500`).
+4. Nhấn nút **Chạy Thuật Toán Python** để hệ thống thực thi và trả về bảng thống kê RMSE, bộ 5 tham số tối ưu, kết quả kiểm định Wilcoxon signed-rank ($\alpha = 0.05$) cùng các biểu đồ hội tụ và đặc tuyến $I\text{-}V$.
+
+### Phương án 2: Chạy qua Terminal (Xuất ảnh biểu đồ báo cáo)
+Để chạy thực nghiệm trực tiếp trên dòng lệnh và tự động lưu 2 file ảnh biểu đồ (`bieu_do_hoi_tu.png`, `dac_tuyen_IV_PV.png`) độ phân giải 300 DPI vào thư mục dự án:
 
 ```bash
 python main_experiment.py
 ```
 
-### Tùy chỉnh tham số thực nghiệm
-Bạn có thể mở file `main_experiment.py` và điều chỉnh các hằng số cấu hình ở đầu hàm `main()` tùy theo mục đích thử nghiệm:
-* `N_RUNS = 15`: Số lần chạy độc lập (khuyến nghị tăng lên `30` khi lấy số liệu chính thức cho báo cáo khoa học).
-* `POP_SIZE = 40`: Tổng kích thước quần thể phù du (chia đều 20 đực, 20 cái).
-* `MAX_ITER = 500`: Số vòng lặp tối đa cho mỗi lần chạy.
-
 ---
 
-##  5. Kết quả đầu ra & Đánh giá
+## 5. Tài liệu Tham khảo
 
-Sau khi chạy xong (khoảng 10–20 giây), chương trình sẽ tự động cung cấp đầy đủ số liệu và hình ảnh phục vụ báo cáo:
-
-1. **Thống kê định lượng trên màn hình Console:**
-   * Bảng so sánh sai số **RMSE** qua các lần chạy theo 4 chỉ số: `Min` (Tốt nhất), `Mean` (Trung bình), `Max` (Tệ nhất) và `Std` (Độ lệch chuẩn).
-   * Kết quả kiểm định phi tham số **Wilcoxon signed-rank** ở mức ý nghĩa $\alpha = 0.05$ ($p\text{-value}$) để khẳng định ý nghĩa thống kê.
-   * Giá trị tối ưu của 5 tham số pin mặt trời ($I_{ph}, I_{sd}, R_s, R_{sh}, n$).
-
-2. **Biểu đồ trực quan độ phân giải cao (300 DPI) lưu tự động trong thư mục:**
-   * `bieu_do_hoi_tu.png`: Đồ thị đường cong hội tụ trung bình (thang logarit) đối chiếu tốc độ giảm sai số giữa MOA và EMOA.
-   * `dac_tuyen_IV_PV.png`: Đồ thị đối chiếu đường đặc tuyến Dòng điện - Điện áp ($I\text{-}V$) và Công suất - Điện áp ($P\text{-}V$) giữa dữ liệu đo thực tế và mô hình tái tạo từ EMOA.
-
----
-
-##  6. Tài liệu tham khảo
-
-1. **Guan, B., Jiang, C., Su, S., & Wu, F. (2026).** *Elite opposition-based mayflies optimization algorithm for parameters extraction of solar cells*. Engineering Science and Technology, an International Journal, 76, 102325. https://doi.org/10.1016/j.jestch.2026.102325
-2. **Zervoudakis, K., & Tsafarakis, S. (2020).** *A mayfly optimization algorithm*. Computers & Industrial Engineering, 145, 106559. https://doi.org/10.1016/j.cie.2020.106559
+1. Guan, B., Jiang, C., Su, S., & Wu, F. (2026). *Elite opposition-based mayflies optimization algorithm for parameters extraction of solar cells*. Engineering Science and Technology, an International Journal, 76, 102325. https://doi.org/10.1016/j.jestch.2026.102325
+2. Zervoudakis, K., & Tsafarakis, S. (2020). *A mayfly optimization algorithm*. Computers & Industrial Engineering, 145, 106559. https://doi.org/10.1016/j.cie.2020.106559
